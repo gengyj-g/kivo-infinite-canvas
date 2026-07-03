@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fdf2f8"/>
+      <stop offset="0.56" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#db2777" stop-opacity="0.2"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="480" fill="url(#bg)"/>
+  <circle cx="537.6" cy="86.39999999999999" r="81.60000000000001" fill="#06b6d4" opacity="0.18"/>
+  <circle cx="96" cy="393.59999999999997" r="96" fill="#db2777" opacity="0.12"/>
+  <text x="38.4" y="48" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#db2777">美妆护肤</text>
+  <g filter="url(#shadow)">
+    <ellipse cx="320" cy="345.59999999999997" rx="153.6" ry="21.599999999999998" fill="#0f172a" opacity=".14"/><rect x="268.8" y="120" width="102.4" height="201.6" rx="20" fill="#fff"/><rect x="288" y="86.39999999999999" width="64" height="48" rx="8" fill="#db2777"/><rect x="288" y="206.4" width="64" height="57.599999999999994" rx="8" fill="#06b6d4" opacity=".45"/><circle cx="217.60000000000002" cy="240" r="28.799999999999997" fill="#06b6d4" opacity=".65"/>
+  </g>
+  <text x="38.4" y="412" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="24" font-weight="800" fill="#0f172a">美妆质感大片</text>
+  <text x="38.4" y="446" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#334155" opacity="0.72">IMG-004 ? 4:3 commercial preview</text>
+  <path d="M531.1999999999999 393.59999999999997h51.2m-19.2-14.399999999999999 19.2 14.399999999999999-19.2 14.399999999999999" stroke="#db2777" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

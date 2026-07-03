@@ -177,6 +177,34 @@
         display: none;
     }
 
+    .kivo-login-modal-root .ant-modal-mask {
+        background: rgba(0, 0, 0, 0.68) !important;
+    }
+
+    .kivo-login-modal .ant-modal-container,
+    .kivo-login-modal .ant-modal-content {
+        background: #ffffff !important;
+        border-radius: 4px !important;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35) !important;
+        color: #111827 !important;
+        padding: 28px !important;
+    }
+
+    .kivo-login-modal .ant-modal-body {
+        color: #111827 !important;
+    }
+
+    .kivo-login-modal .ant-modal-close {
+        color: #111827 !important;
+        right: 28px !important;
+        top: 28px !important;
+    }
+
+    .kivo-login-modal .ant-modal-close:hover {
+        background: transparent !important;
+        color: #111827 !important;
+    }
+
     .prompt-filter-tag.ant-tag-checkable {
         margin: 0;
         border: 1px solid transparent;
@@ -433,6 +461,72 @@
 
     .canvas-node-info-modal .ant-modal-close {
         top: 21px;
+    }
+
+    .kivo-auth-input {
+        height: 40px;
+        width: 100%;
+        border-radius: 6px;
+        border: 0;
+        background: #f1f1f1;
+        padding: 0 12px 0 40px;
+        color: #111827;
+        font-size: 14px;
+        outline: none;
+        transition:
+            background-color 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    .kivo-auth-input::placeholder {
+        color: #9ca3af;
+    }
+
+    .kivo-auth-input:focus {
+        background: #eeeeee;
+        box-shadow: 0 0 0 2px #d1d5db;
+    }
+
+    .kivo-auth-input:disabled {
+        cursor: not-allowed;
+        opacity: 0.7;
+    }
+
+    .kivo-login-modal .ant-modal-content {
+        border-radius: 4px;
+        background: #ffffff;
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+        padding: 28px;
+    }
+
+    .kivo-credits-modal .ant-modal-content {
+        background: #0b0b0b;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+    }
+
+    .kivo-credits-modal .ant-modal-header,
+    .kivo-credits-modal .ant-modal-title {
+        background: transparent;
+        color: #f5f5f4;
+    }
+
+    .kivo-credits-modal .ant-modal-close,
+    .kivo-credits-modal .ant-tabs-tab,
+    .kivo-credits-modal .ant-tabs-tab-btn {
+        color: rgba(255, 255, 255, 0.68);
+    }
+
+    .kivo-credits-modal .ant-tabs-tab-active .ant-tabs-tab-btn {
+        color: #fff;
+    }
+
+    .kivo-credits-modal .ant-tabs-ink-bar {
+        background: #fff;
+    }
+
+    .kivo-credits-modal .ant-tabs-nav::before {
+        border-bottom-color: rgba(255, 255, 255, 0.1);
     }
 
     @keyframes canvas-batch-child-in {

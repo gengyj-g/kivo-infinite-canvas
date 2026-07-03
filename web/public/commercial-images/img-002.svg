@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="853" viewBox="0 0 640 853">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff7ed"/>
+      <stop offset="0.56" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ef4444" stop-opacity="0.2"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="853" fill="url(#bg)"/>
+  <circle cx="537.6" cy="153.54" r="108.80000000000001" fill="#14b8a6" opacity="0.18"/>
+  <circle cx="96" cy="699.4599999999999" r="128" fill="#ef4444" opacity="0.12"/>
+  <text x="38.4" y="85.30000000000001" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="20" font-weight="700" fill="#ef4444">电商详情</text>
+  <g filter="url(#shadow)">
+    <rect x="102.4" y="110.89" width="435.20000000000005" height="580.0400000000001" rx="20" fill="#fff" opacity="1"/><rect x="134.4" y="153.54" width="230.39999999999998" height="29.855000000000004" rx="6" fill="#ef4444" opacity="1"/><rect x="140.8" y="230.31" width="172.8" height="272.96" rx="16" fill="#14b8a6" opacity="0.28"/><circle cx="230.39999999999998" cy="358.26" r="57.599999999999994" fill="#14b8a6"/><rect x="352" y="247.36999999999998" width="140.8" height="21.325000000000003" rx="6" fill="#111827" opacity="0.18"/><rect x="352" y="290.02000000000004" width="108.80000000000001" height="15.354" rx="6" fill="#ef4444" opacity="0.7"/><rect x="352" y="341.2" width="140.8" height="21.325000000000003" rx="6" fill="#111827" opacity="0.18"/><rect x="352" y="383.85" width="108.80000000000001" height="15.354" rx="6" fill="#ef4444" opacity="0.7"/><rect x="352" y="435.03000000000003" width="140.8" height="21.325000000000003" rx="6" fill="#111827" opacity="0.18"/><rect x="352" y="477.68000000000006" width="108.80000000000001" height="15.354" rx="6" fill="#ef4444" opacity="0.7"/>
+  </g>
+  <text x="38.4" y="721" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="29" font-weight="800" fill="#0f172a">产品卖点详情图</text>
+  <text x="38.4" y="767" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="17" font-weight="600" fill="#334155" opacity="0.72">IMG-002 ? 3:4 commercial preview</text>
+  <path d="M531.1999999999999 699.4599999999999h51.2m-19.2-25.59 19.2 25.59-19.2 25.59" stroke="#ef4444" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

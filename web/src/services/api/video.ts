@@ -3,6 +3,7 @@ import axios from "axios";
 import { dataUrlToFile } from "@/lib/image-utils";
 import { getMediaBlob, uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import { imageToDataUrl } from "@/services/image-storage";
+import { extractPluginErrorMessage, extractTaskId, extractVideoUrl, isKivoPluginBaseUrl, isTaskDone, isTaskFailed, kivoPluginBaseCandidates } from "@/lib/kivo-plugin";
 import { boolConfig, buildSeedancePromptText, isSeedanceVideoConfig, normalizeSeedanceDuration, normalizeSeedanceRatio, normalizeSeedanceResolution, seedanceVideoReferenceError, SEEDANCE_REFERENCE_LIMITS } from "@/lib/seedance-video";
 import { buildApiUrl, modelOptionName, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 import type { ReferenceImage } from "@/types/image";
@@ -20,8 +21,11 @@ type ApiEnvelope<T> = T | { code?: number; data?: T | null; msg?: string };
 type RequestOptions = { signal?: AbortSignal };
 
 export type VideoGenerationResult = { blob?: Blob; url?: string; mimeType?: string };
-export type VideoGenerationTask = { id: string; provider: "openai" | "seedance"; model: string };
+export type VideoGenerationTask = { id: string; provider: "openai" | "seedance" | "plugin"; model: string; baseUrl?: string; resultUrl?: string };
 export type VideoGenerationTaskState = { status: "pending" } | { status: "completed"; result: VideoGenerationResult } | { status: "failed"; error: string };
+
+const KIVO_VIDEO_PLUGIN_MODEL = "video-generate";
+const KIVO_VIDEO_CAPABILITY = "text_to_video";
 
 function aiApiUrl(config: AiConfig, path: string) {
     return buildApiUrl(config.baseUrl, path);
@@ -36,7 +40,7 @@ function aiHeaders(config: AiConfig, contentType?: string) {
 
 export async function requestVideoGeneration(config: AiConfig, prompt: string, references: ReferenceImage[] = [], videoReferences: ReferenceVideo[] = [], audioReferences: ReferenceAudio[] = [], options?: RequestOptions): Promise<VideoGenerationResult> {
     const task = await createVideoGenerationTask(config, prompt, references, videoReferences, audioReferences, options);
-    const delayMs = task.provider === "seedance" ? 5000 : 2500;
+    const delayMs = task.provider === "seedance" || task.provider === "plugin" ? 5000 : 2500;
     for (let attempt = 0; attempt < 120; attempt += 1) {
         if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
         const state = await pollVideoGenerationTask(config, task, options);
@@ -52,6 +56,9 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
     const selectedModel = (config.model || config.videoModel).trim();
     const requestConfig = resolveModelRequestConfig(config, selectedModel);
     assertVideoConfig(requestConfig, requestConfig.model);
+    if (isKivoVideoPluginConfig(requestConfig)) {
+        return createKivoVideoPluginTask(requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
+    }
     if (isSeedanceVideoConfig(requestConfig)) {
         return createSeedanceTask(requestConfig, selectedModel, prompt, references, videoReferences, audioReferences, options);
     }
@@ -64,6 +71,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
 export async function pollVideoGenerationTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
     const requestConfig = resolveModelRequestConfig(config, task.model);
     assertVideoConfig(requestConfig, requestConfig.model);
+    if (task.provider === "plugin") return pollKivoVideoPluginTask(requestConfig, task, options);
     return task.provider === "seedance" ? pollSeedanceTask(requestConfig, task, options) : pollOpenAIVideoTask(requestConfig, task, options);
 }
 
@@ -90,6 +98,71 @@ async function createOpenAIVideoTask(config: AiConfig, model: string, prompt: st
     } catch (error) {
         throw new Error(readAxiosError(error, "视频任务创建失败"));
     }
+}
+
+function isKivoVideoPluginConfig(config: AiConfig) {
+    const model = modelOptionName(config.model).trim();
+    return /^video-generate$/i.test(model) || /^kivo-video/i.test(model) || isKivoPluginBaseUrl(config.baseUrl);
+}
+
+async function createKivoVideoPluginTask(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], videoReferences: ReferenceVideo[], audioReferences: ReferenceAudio[], options?: RequestOptions): Promise<VideoGenerationTask> {
+    if (audioReferences.length && !references.length && !videoReferences.length) {
+        throw new Error("参考音频不能单独使用，请同时添加参考图或参考视频");
+    }
+    assertSeedanceVideoReferences(videoReferences);
+    assertSeedanceAudioReferences(audioReferences);
+    const content = await buildSeedanceContent(config, prompt, references, videoReferences, audioReferences);
+    const payload = {
+        plugin_code: modelOptionName(model) || KIVO_VIDEO_PLUGIN_MODEL,
+        capability: KIVO_VIDEO_CAPABILITY,
+        prompt,
+        metadata: {
+            content,
+            duration: normalizePluginDuration(config.videoSeconds),
+            ratio: normalizePluginRatio(config.size),
+            resolution: normalizePluginResolution(config.vquality),
+            generate_audio: boolConfig(config.videoGenerateAudio, true),
+            watermark: boolConfig(config.videoWatermark, false),
+        },
+    };
+    let lastError: unknown;
+    for (const baseUrl of kivoPluginBaseCandidates(config.baseUrl)) {
+        try {
+            const created = (await axios.post<unknown>(`${baseUrl}/api/v1/plugins/execute`, payload, { headers: aiHeaders(config, "application/json"), signal: options?.signal })).data;
+            const taskId = extractTaskId(created);
+            const resultUrl = extractVideoUrl(created);
+            if (!taskId && !resultUrl) throw new Error("视频插件提交后没有返回任务 ID 或视频 URL");
+            return { id: taskId || resultUrl, provider: "plugin", model, baseUrl, resultUrl };
+        } catch (error) {
+            lastError = error;
+            if (!isEndpointNotFound(error)) break;
+        }
+    }
+    throw new Error(readAxiosError(lastError, "视频插件任务创建失败"));
+}
+
+async function pollKivoVideoPluginTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
+    if (task.resultUrl && task.id === task.resultUrl) return { status: "completed", result: await videoResultFromUrl(task.resultUrl, options) };
+    const baseUrl = task.baseUrl || kivoPluginBaseCandidates(config.baseUrl)[0];
+    try {
+        const state = (await axios.get<unknown>(`${baseUrl}/api/v1/plugins/tasks/${encodeURIComponent(task.id)}`, { headers: aiHeaders(config), signal: options?.signal })).data;
+        const url = extractVideoUrl(state) || task.resultUrl || "";
+        if (url && (isTaskDone(state) || !taskStatusPending(state))) return { status: "completed", result: await videoResultFromUrl(url, options) };
+        if (isTaskFailed(state)) return { status: "failed", error: extractPluginErrorMessage(state) || "视频生成失败，请调整提示词后重试" };
+        return { status: "pending" };
+    } catch (error) {
+        throw new Error(readAxiosError(error, "视频插件任务查询失败"));
+    }
+}
+
+function isEndpointNotFound(error: unknown) {
+    if (axios.isAxiosError(error)) return error.response?.status === 404;
+    return /(?:404|not found|page not found)/i.test(error instanceof Error ? error.message : String(error));
+}
+
+function taskStatusPending(payload: unknown) {
+    if (isTaskDone(payload) || isTaskFailed(payload)) return false;
+    return Boolean(extractTaskId(payload));
 }
 
 async function pollOpenAIVideoTask(config: AiConfig, task: VideoGenerationTask, options?: RequestOptions): Promise<VideoGenerationTaskState> {
@@ -240,6 +313,19 @@ function normalizeVideoSeconds(value: string) {
     return String(Math.max(1, Math.min(20, seconds)));
 }
 
+function normalizePluginDuration(value: string) {
+    const seconds = Math.floor(Number(value) || 5);
+    return Math.max(5, Math.min(15, seconds));
+}
+
+function normalizePluginRatio(value: string) {
+    return normalizeSeedanceRatio(value) === "adaptive" ? "16:9" : normalizeSeedanceRatio(value);
+}
+
+function normalizePluginResolution(value: string) {
+    return normalizeSeedanceResolution(value);
+}
+
 function normalizeVideoSize(value: string) {
     if (value === "auto") return null;
     const size = value || "1280x720";
@@ -276,7 +362,7 @@ function readAxiosError(error: unknown, fallback: string) {
     if (axios.isCancel(error)) return "请求已取消";
     if (axios.isAxiosError<{ error?: { message?: string }; msg?: string; code?: number }>(error)) {
         const responseData = error.response?.data;
-        return responseData?.msg || responseData?.error?.message || statusMessage(error.response?.status, fallback);
+        return extractPluginErrorMessage(responseData) || responseData?.msg || responseData?.error?.message || statusMessage(error.response?.status, fallback);
     }
     if (error instanceof DOMException && error.name === "AbortError") return "请求已取消";
     return error instanceof Error ? error.message : fallback;

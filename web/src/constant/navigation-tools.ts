@@ -26,6 +26,11 @@ export const navigationTools = [
         label: "我的素材",
         icon: Images,
     },
+    {
+        slug: "templates",
+        label: "模板管理",
+        icon: FileText,
+    },
 ] as const;
 
 export type NavigationToolSlug = (typeof navigationTools)[number]["slug"];

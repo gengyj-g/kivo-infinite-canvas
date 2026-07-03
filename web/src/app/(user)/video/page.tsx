@@ -20,6 +20,7 @@ import { createVideoGenerationTask, pollVideoGenerationTask, storeGeneratedVideo
 import { useAssetStore } from "@/stores/use-asset-store";
 import { modelOptionLabel, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
 import { useThemeStore } from "@/stores/use-theme-store";
+import { draftReferencesToImages, durationToSeconds, takeWorkbenchDraft, videoResolutionToQuality } from "@/lib/workbench-draft";
 import type { ReferenceImage } from "@/types/image";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 
@@ -95,6 +96,7 @@ export default function VideoPage() {
     const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
     const [previewLog, setPreviewLog] = useState<GenerationLog | null>(null);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+    const [pendingAutoRunAt, setPendingAutoRunAt] = useState(0);
 
     const model = effectiveConfig.videoModel || effectiveConfig.model;
     const canGenerate = Boolean(prompt.trim());
@@ -108,6 +110,16 @@ export default function VideoPage() {
     useEffect(() => {
         void refreshLogs();
     }, []);
+
+    useEffect(() => {
+        void hydrateWorkbenchDraft();
+    }, []);
+
+    useEffect(() => {
+        if (!pendingAutoRunAt) return;
+        const timer = window.setTimeout(() => void generate(), 0);
+        return () => window.clearTimeout(timer);
+    }, [pendingAutoRunAt]);
 
     const addReferences = async (files?: FileList | null) => {
         const selectedFiles = Array.from(files || []);
@@ -144,6 +156,23 @@ export default function VideoPage() {
         setReferences((value) => [...value, ...nextReferences].slice(0, SEEDANCE_REFERENCE_LIMITS.images));
         setVideoReferences((value) => [...value, ...nextVideoReferences].slice(0, SEEDANCE_REFERENCE_LIMITS.videos));
         setAudioReferences((value) => [...value, ...nextAudioReferences].slice(0, SEEDANCE_REFERENCE_LIMITS.audios));
+    };
+
+    const hydrateWorkbenchDraft = async () => {
+        const draft = takeWorkbenchDraft("video");
+        if (!draft) return;
+        setPrompt(draft.prompt);
+        setReferences((await draftReferencesToImages(draft.references)).slice(0, SEEDANCE_REFERENCE_LIMITS.images));
+        setVideoReferences([]);
+        setAudioReferences([]);
+        if (draft.model) {
+            updateConfig("model", draft.model);
+            updateConfig("videoModel", draft.model);
+        }
+        updateConfig("size", draft.size);
+        updateConfig("vquality", videoResolutionToQuality(draft.resolution));
+        updateConfig("videoSeconds", durationToSeconds(draft.duration));
+        if (draft.autoRun) setPendingAutoRunAt(Date.now());
     };
 
     const addReferencesFromClipboard = async () => {
@@ -517,7 +546,7 @@ export default function VideoPage() {
                 </div>
             </Drawer>
             <PromptSelectDialog open={promptDialogOpen} onOpenChange={setPromptDialogOpen} onSelect={setPrompt} />
-            <AssetPickerModal open={assetPickerOpen} defaultTab="my-assets" onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setAssetPickerOpen(false)} />
+            <AssetPickerModal open={assetPickerOpen} onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setAssetPickerOpen(false)} />
             <Modal title="删除生成记录" open={deleteConfirmOpen} onCancel={() => setDeleteConfirmOpen(false)} onOk={deleteSelectedLogs} okText="删除" okButtonProps={{ danger: true }} cancelText="取消">
                 确定删除选中的 {selectedLogIds.length} 条生成记录吗？
             </Modal>

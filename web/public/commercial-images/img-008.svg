@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1f2"/>
+      <stop offset="0.56" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dc2626" stop-opacity="0.2"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0f172a" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="537.6" cy="64.8" r="61.2" fill="#facc15" opacity="0.18"/>
+  <circle cx="96" cy="295.2" r="72" fill="#dc2626" opacity="0.12"/>
+  <text x="38.4" y="36" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#dc2626">服饰鞋包</text>
+  <g filter="url(#shadow)">
+    <path d="M147.20000000000002 201.60000000000002c115.19999999999999-50.400000000000006 230.39999999999998-57.6 345.6-14.4l38.4 25.200000000000003c-179.20000000000002 28.8-294.40000000000003 28.8-422.40000000000003 0z" fill="#dc2626"/><path d="M115.19999999999999 241.20000000000002c153.6-18 320-7.2 435.20000000000005 0" stroke="#fff" stroke-width="14" opacity=".9"/><circle cx="448" cy="108" r="28.8" fill="#facc15" opacity=".8"/>
+  </g>
+  <text x="38.4" y="292" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="24" font-weight="800" fill="#0f172a">鞋履运动场景图</text>
+  <text x="38.4" y="326" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#334155" opacity="0.72">IMG-008 ? 16:9 commercial preview</text>
+  <path d="M531.1999999999999 295.2h51.2m-19.2-10.799999999999999 19.2 10.799999999999999-19.2 10.799999999999999" stroke="#dc2626" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

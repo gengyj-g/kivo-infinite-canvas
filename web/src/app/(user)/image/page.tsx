@@ -19,6 +19,7 @@ import { formatBytes, formatDuration, getDataUrlByteSize, readImageMeta } from "
 import { requestEdit, requestGeneration } from "@/services/api/image";
 import { deleteStoredImages, resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { useAssetStore } from "@/stores/use-asset-store";
+import { draftReferencesToImages, imageResolutionToQuality, takeWorkbenchDraft } from "@/lib/workbench-draft";
 import type { ReferenceImage } from "@/types/image";
 
 type GeneratedImage = {
@@ -90,6 +91,7 @@ export default function ImagePage() {
     const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
     const [previewLog, setPreviewLog] = useState<GenerationLog | null>(null);
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+    const [pendingAutoRunAt, setPendingAutoRunAt] = useState(0);
 
     const model = effectiveConfig.imageModel || effectiveConfig.model;
     const canGenerate = Boolean(prompt.trim());
@@ -105,6 +107,16 @@ export default function ImagePage() {
         void refreshLogs();
     }, []);
 
+    useEffect(() => {
+        void hydrateWorkbenchDraft();
+    }, []);
+
+    useEffect(() => {
+        if (!pendingAutoRunAt) return;
+        const timer = window.setTimeout(() => void generate(), 0);
+        return () => window.clearTimeout(timer);
+    }, [pendingAutoRunAt]);
+
     const addReferences = async (files?: FileList | null) => {
         const imageFiles = Array.from(files || []).filter((file) => file.type.startsWith("image/"));
         const nextReferences = await Promise.all(
@@ -114,6 +126,21 @@ export default function ImagePage() {
             }),
         );
         setReferences((value) => [...value, ...nextReferences]);
+    };
+
+    const hydrateWorkbenchDraft = async () => {
+        const draft = takeWorkbenchDraft("image");
+        if (!draft) return;
+        setPrompt(draft.prompt);
+        setReferences(await draftReferencesToImages(draft.references));
+        if (draft.model) {
+            updateConfig("model", draft.model);
+            updateConfig("imageModel", draft.model);
+        }
+        updateConfig("size", draft.size);
+        updateConfig("quality", imageResolutionToQuality(draft.resolution));
+        updateConfig("count", "1");
+        if (draft.autoRun) setPendingAutoRunAt(Date.now());
     };
 
     const addReferencesFromClipboard = async () => {
@@ -471,7 +498,7 @@ export default function ImagePage() {
                 </div>
             </Drawer>
             <PromptSelectDialog open={promptDialogOpen} onOpenChange={setPromptDialogOpen} onSelect={setPrompt} />
-            <AssetPickerModal open={assetPickerOpen} defaultTab="my-assets" onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setAssetPickerOpen(false)} />
+            <AssetPickerModal open={assetPickerOpen} onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setAssetPickerOpen(false)} />
             <Modal title="删除生成记录" open={deleteConfirmOpen} onCancel={() => setDeleteConfirmOpen(false)} onOk={deleteSelectedLogs} okText="删除" okButtonProps={{ danger: true }} cancelText="取消">
                 确定删除选中的 {selectedLogIds.length} 条生成记录吗？
             </Modal>

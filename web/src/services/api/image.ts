@@ -4,6 +4,7 @@ import { buildApiUrl, resolveModelRequestConfig, type AiConfig, type ModelChanne
 import { nanoid } from "nanoid";
 import { dataUrlToFile } from "@/lib/image-utils";
 import { buildImageReferencePromptText } from "@/lib/image-reference-prompt";
+import { extractImageUrl, extractPluginErrorMessage, extractTaskId, isKivoPluginBaseUrl, isTaskDone, isTaskFailed, kivoPluginBaseCandidates } from "@/lib/kivo-plugin";
 import { imageToDataUrl } from "@/services/image-storage";
 import type { ReferenceImage } from "@/types/image";
 
@@ -91,6 +92,7 @@ type GeminiPayload = {
 };
 type GeminiStreamState = { buffer: string; text: string; toolCalls: ResponseToolCall[]; error?: string };
 type RequestOptions = { signal?: AbortSignal };
+type KivoImageTask = { id: string; baseUrl: string; apiKey: string };
 
 const QUALITY_BASE: Record<string, number> = {
     low: 1024,
@@ -111,6 +113,11 @@ const IMAGE_MAX_PIXELS = 8294400;
 const IMAGE_MAX_EDGE = 3840;
 const IMAGE_MAX_RATIO = 3;
 const IMAGE_OUTPUT_FORMAT = "png";
+const KIVO_IMAGE_GENERATE_PLUGIN_CODE = "image-generate";
+const KIVO_IMAGE_EDIT_PLUGIN_CODE = "image-edit";
+const KIVO_IMAGE_CAPABILITY = "text_to_image";
+const KIVO_IMAGE_EDIT_CAPABILITY = "image_to_image";
+const KIVO_IMAGE_SIZE = "1024x1024";
 
 function normalizeQuality(quality: string) {
     const value = quality.trim().toLowerCase();
@@ -200,18 +207,19 @@ function parseImagePayload(payload: ImageApiResponse) {
             .filter((value): value is string => Boolean(value))
             .map((dataUrl) => ({ id: nanoid(), dataUrl })) || [];
 
-    if (images.length === 0) {
-        throw new Error("接口没有返回图片");
-    }
+    if (images.length > 0) return images;
 
-    return images;
+    const directImage = extractImageUrl(payload);
+    if (directImage) return [{ id: nanoid(), dataUrl: directImage }];
+
+    throw new Error("接口没有返回图片");
 }
 
 function readAxiosError(error: unknown, fallback: string) {
     if (axios.isCancel(error)) return "请求已取消";
     if (axios.isAxiosError<{ error?: { message?: string }; msg?: string; code?: number }>(error)) {
         const responseData = error.response?.data;
-        return responseData?.msg || responseData?.error?.message || readStatusError(error.response?.status, fallback);
+        return extractPluginErrorMessage(responseData) || responseData?.msg || responseData?.error?.message || readStatusError(error.response?.status, fallback);
     }
     if (error instanceof DOMException && error.name === "AbortError") return "请求已取消";
     return error instanceof Error ? error.message : fallback;
@@ -237,6 +245,94 @@ function aiHeaders(config: AiConfig, contentType?: string) {
         Authorization: `Bearer ${config.apiKey}`,
         ...(contentType ? { "Content-Type": contentType } : {}),
     };
+}
+
+function isKivoImagePluginConfig(config: AiConfig) {
+    const model = config.model.trim();
+    return /^(?:image-(?:generate|edit)|ark-image-(?:generate|edit))$/i.test(model) || isKivoPluginBaseUrl(config.baseUrl);
+}
+
+function kivoImageSize(config: AiConfig) {
+    const quality = normalizeQuality(config.quality);
+    return resolveRequestSize(quality, config.size) || KIVO_IMAGE_SIZE;
+}
+
+function kivoImagePluginCode(references: ReferenceImage[]) {
+    return references.length ? KIVO_IMAGE_EDIT_PLUGIN_CODE : KIVO_IMAGE_GENERATE_PLUGIN_CODE;
+}
+
+async function requestKivoImagePlugin(config: AiConfig, prompt: string, references: ReferenceImage[] = [], options?: RequestOptions) {
+    const inputImages = await Promise.all(references.map((image) => imageToDataUrl(image)));
+    const quality = normalizeQuality(config.quality);
+    const n = Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1)));
+    const payload = {
+        plugin_code: kivoImagePluginCode(references),
+        capability: references.length ? KIVO_IMAGE_EDIT_CAPABILITY : KIVO_IMAGE_CAPABILITY,
+        prompt: withSystemPrompt(config, prompt),
+        input_images: inputImages.filter(Boolean),
+        size: kivoImageSize(config),
+        metadata: {
+            response_format: "b64_json",
+            output_format: IMAGE_OUTPUT_FORMAT,
+            ...(quality ? { quality } : {}),
+            n,
+        },
+    };
+
+    let lastError: unknown;
+    for (const baseUrl of kivoPluginBaseCandidates(config.baseUrl)) {
+        try {
+            const response = await axios.post<unknown>(`${baseUrl}/api/v1/plugins/execute`, payload, { headers: aiHeaders(config, "application/json"), signal: options?.signal });
+            const imageUrl = extractImageUrl(response.data);
+            if (imageUrl && (isTaskDone(response.data) || !extractTaskId(response.data))) return [{ id: nanoid(), dataUrl: imageUrl }];
+            const taskId = extractTaskId(response.data);
+            if (!taskId) throw new Error(imageUrl ? "" : "图片插件提交后没有返回任务 ID 或图片 URL");
+            return pollKivoImageTask({ id: taskId, baseUrl, apiKey: config.apiKey }, options);
+        } catch (error) {
+            lastError = error;
+            if (!isEndpointNotFound(error)) break;
+        }
+    }
+    throw new Error(readAxiosError(lastError, "图片插件任务创建失败"));
+}
+
+function isEndpointNotFound(error: unknown) {
+    if (axios.isAxiosError(error)) return error.response?.status === 404;
+    return /(?:404|not found|page not found)/i.test(error instanceof Error ? error.message : String(error));
+}
+
+async function pollKivoImageTask(task: KivoImageTask, options?: RequestOptions) {
+    try {
+        for (let attempt = 0; attempt < 180; attempt += 1) {
+            if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+            const response = await axios.get<unknown>(`${task.baseUrl}/api/v1/plugins/tasks/${encodeURIComponent(task.id)}`, {
+                headers: { Authorization: `Bearer ${task.apiKey}` },
+                signal: options?.signal,
+            });
+            const imageUrl = extractImageUrl(response.data);
+            if (imageUrl && (isTaskDone(response.data) || !taskStatusPending(response.data))) return [{ id: nanoid(), dataUrl: imageUrl }];
+            if (isTaskFailed(response.data)) throw new Error(extractPluginErrorMessage(response.data) || "图片生成失败，请调整提示词后重试");
+            await new Promise<void>((resolve, reject) => {
+                const timer = setTimeout(resolve, 2000);
+                options?.signal?.addEventListener(
+                    "abort",
+                    () => {
+                        clearTimeout(timer);
+                        reject(new DOMException("Aborted", "AbortError"));
+                    },
+                    { once: true },
+                );
+            });
+        }
+    } catch (error) {
+        throw new Error(readAxiosError(error, "图片插件任务查询失败"));
+    }
+    throw new Error(`图片生成仍在处理中，任务 ID：${task.id}`);
+}
+
+function taskStatusPending(payload: unknown) {
+    if (isTaskDone(payload) || isTaskFailed(payload)) return false;
+    return Boolean(extractTaskId(payload));
 }
 
 function geminiBaseUrl(config: Pick<AiConfig, "baseUrl">) {
@@ -377,8 +473,9 @@ function consumeResponseStreamText(state: ResponseStreamState, text: string, onD
     for (;;) {
         const match = state.buffer.match(/\r?\n\r?\n/);
         if (!match) break;
-        consumeResponseStreamBlock(state.buffer.slice(0, match.index), state, onDelta);
-        state.buffer = state.buffer.slice(match.index + match[0].length);
+        const index = match.index ?? 0;
+        consumeResponseStreamBlock(state.buffer.slice(0, index), state, onDelta);
+        state.buffer = state.buffer.slice(index + match[0].length);
     }
     if (flush && state.buffer.trim()) {
         consumeResponseStreamBlock(state.buffer, state, onDelta);
@@ -525,8 +622,9 @@ function consumeGeminiStreamText(state: GeminiStreamState, text: string, onDelta
     for (;;) {
         const match = state.buffer.match(/\r?\n\r?\n/);
         if (!match) break;
-        consumeGeminiStreamBlock(state.buffer.slice(0, match.index), state, onDelta);
-        state.buffer = state.buffer.slice(match.index + match[0].length);
+        const index = match.index ?? 0;
+        consumeGeminiStreamBlock(state.buffer.slice(0, index), state, onDelta);
+        state.buffer = state.buffer.slice(index + match[0].length);
     }
     if (flush && state.buffer.trim()) {
         consumeGeminiStreamBlock(state.buffer, state, onDelta);
@@ -617,6 +715,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             throw new Error(readAxiosError(error, "请求失败"));
         }
     }
+    if (isKivoImagePluginConfig(requestConfig)) return requestKivoImagePlugin(requestConfig, prompt, [], options);
     const quality = normalizeQuality(config.quality);
     const requestSize = resolveRequestSize(quality, config.size);
     try {
@@ -655,6 +754,7 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
             throw new Error(readAxiosError(error, "请求失败"));
         }
     }
+    if (isKivoImagePluginConfig(requestConfig)) return requestKivoImagePlugin(requestConfig, requestPrompt, references, options);
     const quality = normalizeQuality(config.quality);
     const requestSize = resolveRequestSize(quality, config.size);
     const formData = new FormData();
